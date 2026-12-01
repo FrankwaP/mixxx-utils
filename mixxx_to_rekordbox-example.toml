@@ -27,7 +27,11 @@ add_crates_as_playlist = true
 # Suffix used to create playlist names from crate names.
 crates_suffix = "_crates"
 # Number of beats used to define a bar when no time signature is mentioned in the comment.
-beats_per_bar = 8
+# You normaly do not want to change it.
+# Esp. using 8 to be edgy, as I did :-p will make Beat Sync double your track
+# since the beats in "Beat Sync" are the 1st beats of the bars
+# And add specific time signatures in the comments of the tracks
+beats_per_bar = 4
 # If a hot cue is always at the start of a bar (for example, a hot cue for the drop),
 # it can be used to calculate the start of the bars. Some tracks do not start at the
 # beginning of a bar, so using the beatgrid start may be incorrect.
