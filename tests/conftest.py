@@ -1,6 +1,6 @@
-import logging
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable, TypeVar
+from typing import TypeVar
 
 import pytest
 
@@ -17,6 +17,7 @@ from python_tools.utils.config import (
     get_mixxx_to_rekordbox_compare_config,
     get_mixxx_to_rekordbox_config,
     get_snap_cues_config,
+    logger,
 )
 
 TConfig = TypeVar("TConfig")
@@ -39,8 +40,8 @@ def _prepare_and_get_config(
         if placeholder in config_template:
             config_template = config_template.replace(f"{placeholder}", str(path))
         else:
-            logging.debug(
-                "%s placeholder was not found this file (but maybe it is OK): %s",
+            logger.debug(
+                "%s placeholder was not found in this file (but maybe it is OK): %s",
                 placeholder,
                 template_filename,
             )
