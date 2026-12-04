@@ -1,8 +1,9 @@
 from sys import exit as sysexit
 
 from ..utils.config import FixTrackPathsUtilsConfig
+from ..utils.dataclasses_files_utils import open_table
 from ..utils.dataclasses_utils import Table
-from ..utils.music_db_utils_no_pandas import _open_table, file_url_to_path
+from ..utils.music_db_utils_no_pandas import file_url_to_path
 from .dataclasses_utils import ClementineSongRow, TrackFixRow
 from .main import fix_with_player_db
 
@@ -16,7 +17,7 @@ def get_clementine_db(config: FixTrackPathsUtilsConfig) -> Table[TrackFixRow]:
         if answer != "y":
             print("Well do it <3")
             sysexit()
-    df_clem = _open_table(clem_db, "songs", ClementineSongRow)
+    df_clem = open_table(clem_db, "songs", ClementineSongRow)
 
     return Table(
         TrackFixRow(

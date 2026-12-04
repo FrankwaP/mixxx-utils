@@ -8,6 +8,7 @@ mixxx_to_rekordbox_xml = "__TEMP_FOLDER__/mixxx_to_rekordbox.xml"
 # These paths are used only for text replacement; keep them unchanged.
 mixxx_library_folder = "tests/music/"
 rekordbox_library_folder = "E:/"
+custom_comment_fstring = "{comment}"
 
 export_only_tracks_in_playlists = true
 add_crates_as_playlist = true
