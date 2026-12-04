@@ -39,12 +39,7 @@ jobs:
             mixxx_to_rekordbox_compare.py \
             snap_cues.py
           do
-            python -m nuitka \
-              --onefile \
-              --nofollow-import-to=numpy \
-              --nofollow-import-to=pandas \
-              --assume-yes-for-downloads \
-              "$script"
+            bash .github/scripts/build_nuitka.sh "$script"
           done
 
       - name: Upload executables
