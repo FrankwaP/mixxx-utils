@@ -7,8 +7,8 @@ from logging import (
     INFO,
     WARNING,
     FileHandler,
+    Formatter,
     StreamHandler,
-    basicConfig,
     getLogger,
 )
 from pathlib import Path, PureWindowsPath
@@ -31,7 +31,8 @@ SNAP_CUES_CONFIG_ENV_VAR = "SNAP_CUES_CONF"
 FIX_TRACK_PATHS_CONFIG_FILE = "fix_track_paths.toml"
 FIX_TRACK_PATHS_CONFIG_ENV_VAR = "FIX_TRACK_PATHS_CONF"
 
-logger = getLogger(__name__)
+logger = getLogger()
+formatter = Formatter(fmt="%(levelname)s:%(message)s")
 
 
 def _resolve(path: Path) -> Path:
@@ -57,6 +58,7 @@ class MixxxToRekordboxConfig(_MyBaseModel):
     beats_per_bar: int = Field(default=8, gt=0)
     index_cue_bar_start: int = Field(ge=0)
     mp3_decoder: Literal["MAD", "CoreAudio", "FFmpeg"] = "MAD"
+    custom_comment_fstring: str = "{comment}"
 
 
 class MixxxToRekordboxCompareConfig(_MyBaseModel):
@@ -177,14 +179,13 @@ def _set_logging_level(config: _MyBaseModel, log_path: Path) -> None:
     level = {"debug": DEBUG, "info": INFO, "warning": WARNING, "error": ERROR}[
         config.logging_level
     ]
-    basicConfig(
-        level=level,
-        handlers=[
-            FileHandler(log_path, mode="w", encoding="utf-8"),
-            StreamHandler(),
-        ],
-        force=True,
-    )
+    logger.setLevel(level)
+    fh = FileHandler(log_path, mode="w", encoding="utf-8")
+    fh.setFormatter(formatter)
+    logger.addHandler(fh)
+    sh = StreamHandler()
+    sh.setFormatter(formatter)
+    logger.addHandler(sh)
 
 
 def _pprint(config_dict: dict, indent=0) -> None:

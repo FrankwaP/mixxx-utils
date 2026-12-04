@@ -94,7 +94,7 @@ def _get_time_signature_in_comment(
     match = re.findall(r"\b\d+/\d\b", trk_row.comment)
     if len(match) == 0:
         return f"{config.beats_per_bar}/4"
-    location = Path(track_location.location).resolve()
+    location = Path(track_location.location)
     if len(match) > 1:
         logger.warning(
             "More than one time signature candidates have been found in the "
@@ -110,14 +110,20 @@ def _get_time_signature_in_comment(
     return match[0]
 
 
-def _position_frame_to_sec(frame: int | float, samplerate: float) -> float:
+def _custom_comment(trk_row: LibraryRow, f_string: str) -> str:
+    tmp_dict = trk_row.as_dict()
+    values = {k: tmp_dict.get(k, "") for k in tmp_dict}
+    return f_string.format(**values)
+
+
+def _position_frame_to_sec(frame: float, samplerate: float) -> float:
     assert isinstance(frame, (int, float)), frame
     assert isinstance(samplerate, float), samplerate
     return frame / (2 * samplerate)
 
 
 def _guess_inizio_from_hotcue(
-    hot_cue_frame_pos: int | float, samplerate: float, bpm: float, beats_per_bar: int
+    hot_cue_frame_pos: float, samplerate: float, bpm: float, beats_per_bar: int
 ) -> float:
     assert isinstance(bpm, float)
     assert isinstance(beats_per_bar, int)
@@ -211,14 +217,16 @@ def _mixxx_track_row_to_rekbox_track_xml(
     track_location: TrackLocationsRow,
     config: MixxxToRekordboxConfig,
 ) -> ET.Element:
-    location = Path(track_location.location).resolve()
+    location = Path(track_location.location)
+    # if environ.get("PYTEST_VERSION") is not None:
+    #     location = location.resolve()
     try:
         final_location = config.rekordbox_library_folder / location.relative_to(
             config.mixxx_library_folder
         )
     except ValueError as err:
-        logger.warning("This track is not in the Mixxx library folder: %s", location)
-        raise err
+        logger.error("This track is not in the Mixxx library folder: %s", location)
+        raise FileNotFoundError(err)
 
     if not _is_non_empty_string(trk_row.artist):
         logger.warning("Artist name is empty for file: %s", location)
@@ -254,7 +262,7 @@ def _mixxx_track_row_to_rekbox_track_xml(
         "Year": trk_row.year,
         "AverageBpm": trk_row.bpm,
         "SampleRate": trk_row.samplerate,
-        "Comment": trk_row.comment,
+        "Comment": _custom_comment(trk_row, config.custom_comment_fstring),
         "Rating": RATING_MAPING[trk_row.rating],
         "Location": quote("file://localhost/" + str(final_location)),
         "Tonality": tonality,
@@ -355,16 +363,15 @@ def main() -> None:
         if answer != "y":
             sys.exit(2)
 
-    #
     lib = open_mixxx_library(db_path, quit_if_duplicates=False)
     lib = _filter_filetypes(lib)
     if mtr_config.export_only_locked_tracks:
         lib = _filter_locked_tracks(lib)
-    #
+
     loc = open_mixxx_track_locations(
         db_path, existing_tracks=True, missing_tracks=False
     )
-    #
+
     cues = open_mixxx_cues(db_path, only_hot_cues=True)
     plst, plst_trks = open_mixxx_playlists_with_tracks(
         db_path,
@@ -372,7 +379,7 @@ def main() -> None:
         add_crates_as_playlist=mtr_config.add_crates_as_playlist,
         crate_suffix=mtr_config.crates_suffix,
     )
-    #
+
     if mtr_config.export_only_tracks_in_playlists:
         # we do this one first as the "_filter_only_exist" return mateched
         lib = _filter_only_in_playlist(lib, plst_trks)
@@ -398,21 +405,20 @@ def main() -> None:
                 track_xml = _mixxx_track_row_to_rekbox_track_xml(
                     lib_row, loc_row, mtr_config
                 )
-            except ValueError:
+            except FileNotFoundError:
                 continue
+
+            # offset to appy to the grid and the cues (depends on the file type)
+            export_offset_ms = get_offset_ms(loc_row.location, mtr_config.mp3_decoder)
 
             # cues
             lib_key = get_match_key(lib_row, on=("id",))
             track_cues = lib_key_to_cues_map.get(lib_key, Table())
-            if track_cues:
-                export_offset_ms = get_offset_ms(
-                    loc_row.location, mtr_config.mp3_decoder
-                )
-                for cue_row in track_cues:
-                    for cue_xml in _mixxx_cue_row_to_rekbox_xml(
-                        lib_row, loc_row, cue_row, export_offset_ms
-                    ):
-                        track_xml.append(cue_xml)
+            for cue_row in track_cues:
+                for cue_xml in _mixxx_cue_row_to_rekbox_xml(
+                    lib_row, loc_row, cue_row, export_offset_ms
+                ):
+                    track_xml.append(cue_xml)
             # tempo
             if isinstance(lib_row.bpm, float):
                 tempo_xml = _mixxx_track_and_cue_rows_to_rekbox_tempo_xml(

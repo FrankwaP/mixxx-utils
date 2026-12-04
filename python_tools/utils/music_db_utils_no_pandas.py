@@ -1,5 +1,4 @@
 import sqlite3
-import sys
 from collections import Counter
 from pathlib import Path
 from shutil import copy
@@ -8,6 +7,11 @@ from typing import Final
 from urllib.parse import unquote
 
 from .config import logger
+from .dataclasses_files_utils import (
+    delete_rows_db_table,
+    open_table,
+    update_db_with_table,
+)
 from .dataclasses_operations_utils import get_match_key
 from .dataclasses_utils import (
     CrateRow,
@@ -16,7 +20,6 @@ from .dataclasses_utils import (
     LibraryRow,
     PlaylistRow,
     PlaylistTrackRow,
-    Row,
     Table,
     TrackAnalysisRow,
     TrackLocationsRow,
@@ -35,87 +38,17 @@ COLS_FOR_DUP: Final[tuple[str, str, str, str]] = (
 )
 
 
-def propose_fix_foreign_key_constraints(db_path: Path) -> None:
-    answer = input(
-        "The Mixxx database cannot be opened "
-        "and we must fix the foreign key constraints...\n"
-        "A backup file will be created.\n\n"
-        "Are you OK with that? (y/*)"
-    )
-    if answer != "y":
-        print("There's a SQL file to help you do it manually, if you want...")
-        sys.exit()
-    fix_foreign_key_constraints(db_path)
-
-
-def _read_table(db_path: Path, query: str, row_type: type[TypeRow]) -> Table[TypeRow]:
-
-    # https://www.zetcode.com/python/sqlite3-connection-row-factory/
-    def dict_factory(cursor, row) -> Row:
-        names = [column[0] for column in cursor.description]
-        return row_type(**{name: row[index] for index, name in enumerate(names)})
-
-    with sqlite3.connect(db_path) as conn:
-        conn.row_factory = dict_factory
-        cursor = conn.cursor()
-        results = cursor.execute(query)
-        return Table(results.fetchall())
-
-
-def fix_foreign_key_constraints(db_path: Path) -> None:
-    """Fix incorrect foreign key constraints in the database."""
-    create_mixxx_db_backup(db_path)
-    logger.info("Fixing foreign key constraints in database: %", db_path)
-
-    connection = sqlite3.connect(db_path)
-    cursor = connection.cursor()
-
-    cursor.execute("PRAGMA foreign_keys = OFF;")
-    cursor.execute("""
-        SELECT name FROM sqlite_master
-        WHERE type='table'
-        AND sql LIKE '%REFERENCES%library_old%';
-    """)
-    tables_to_fix = [row[0] for row in cursor.fetchall()]
-
-    for table in tables_to_fix:
-        logger.info(f"Fixing foreign key constraints in table: {table}")
-        cursor.execute(
-            "SELECT sql FROM sqlite_master WHERE type='table' AND name=?;",
-            (table,),
-        )
-        schema = cursor.fetchone()[0]
-
-        new_schema = schema.replace('REFERENCES "library_old"', 'REFERENCES "library"')
-        new_table = f"{table}_new"
-        cursor.execute(new_schema.replace(table, new_table))
-        cursor.execute(f"INSERT INTO {new_table} SELECT * FROM {table};")
-        cursor.execute(f"DROP TABLE {table};")
-        cursor.execute(f"ALTER TABLE {new_table} RENAME TO {table};")
-
-    cursor.execute("PRAGMA foreign_keys = ON;")
-    connection.commit()
-    connection.close()
-
-
-def _read_table_error_handling(
+def open_table_error_handling(
     db_path: Path, query: str, row_type: type[TypeRow]
 ) -> Table[TypeRow]:
-    """Read a table as a list of dictionaries (the pandas-free row format)."""
     try:
-        return _read_table(db_path, query, row_type)
-    except sqlite3.OperationalError as error:
-        if "no such table:" in str(error):
-            raise error
-        propose_fix_foreign_key_constraints(db_path)
-        return _read_table(db_path, query, row_type)
-
-
-def _open_table(
-    db_path: Path, table_name: str, row_type: type[TypeRow]
-) -> Table[TypeRow]:
-    query = f"SELECT * FROM {table_name}"
-    return _read_table_error_handling(db_path, query, row_type)
+        return open_table(db_path, query, row_type)
+    except sqlite3.OperationalError:
+        raise sqlite3.OperationalError(
+            "The Mixxx database cannot be opened!\n"
+            "You probably have to fix the foreign key constraints.\n"
+            "Please read the `fix_mixxx_db.md` file to do so."
+        )
 
 
 def _quit_if_duplicates(rows: Table[LibraryRow]):
@@ -140,7 +73,7 @@ def _filter_stems(rows: Table[LibraryRow]) -> Table[LibraryRow]:
 
 
 def open_mixxx_library(db_path: Path, *, quit_if_duplicates: bool) -> Table[LibraryRow]:
-    rows = _open_table(db_path, "library", LibraryRow)
+    rows = open_table_error_handling(db_path, "library", LibraryRow)
     if quit_if_duplicates:
         _quit_if_duplicates(rows)
     rows = _filter_stems(rows)
@@ -150,7 +83,7 @@ def open_mixxx_library(db_path: Path, *, quit_if_duplicates: bool) -> Table[Libr
 def open_mixxx_track_locations(
     db_path: Path, *, existing_tracks: bool, missing_tracks: bool
 ) -> Table[TrackLocationsRow]:
-    rows = _open_table(db_path, "track_locations", TrackLocationsRow)
+    rows = open_table_error_handling(db_path, "track_locations", TrackLocationsRow)
 
     if existing_tracks and missing_tracks:
         return rows
@@ -175,14 +108,14 @@ def open_mixxx_track_locations(
 
 
 def open_mixxx_cues(db_path: Path, *, only_hot_cues: bool) -> Table[CuesRow]:
-    rows = _open_table(db_path, "cues", CuesRow)
+    rows = open_table_error_handling(db_path, "cues", CuesRow)
     if only_hot_cues:
         rows = Table(row for row in rows if row.hotcue is not None and row.hotcue >= 0)
     return rows
 
 
 def open_mixxx_track_analysis(db_path: Path) -> Table[TrackAnalysisRow]:
-    return _open_table(db_path, "track_analysis", TrackAnalysisRow)
+    return open_table_error_handling(db_path, "track_analysis", TrackAnalysisRow)
 
 
 def open_mixxx_playlists_with_tracks(
@@ -225,25 +158,25 @@ def open_mixxx_playlists_with_tracks(
 
 
 def _open_mixxx_playlists(db_path: Path, filter_hidden: bool) -> Table[PlaylistRow]:
-    rows = _open_table(db_path, "Playlists", PlaylistRow)
+    rows = open_table_error_handling(db_path, "Playlists", PlaylistRow)
     if filter_hidden:
         rows = Table(row for row in rows if row.hidden == 0)
     return rows
 
 
 def _open_mixxx_playlist_tracks(db_path: Path) -> Table[PlaylistTrackRow]:
-    return _open_table(db_path, "PlaylistTracks", PlaylistTrackRow)
+    return open_table_error_handling(db_path, "PlaylistTracks", PlaylistTrackRow)
 
 
 def _open_mixxx_crates(db_path: Path, filter_hidden: bool) -> Table[CrateRow]:
-    rows = _open_table(db_path, "crates", CrateRow)
+    rows = open_table_error_handling(db_path, "crates", CrateRow)
     if filter_hidden:
         rows = Table(row for row in rows if row.show == 1)
     return rows
 
 
 def _open_mixxx_crate_tracks(db_path: Path) -> Table[CrateTrackRow]:
-    return _open_table(db_path, "crate_tracks", CrateTrackRow)
+    return open_table_error_handling(db_path, "crate_tracks", CrateTrackRow)
 
 
 def _crates_to_playlists(
@@ -294,32 +227,6 @@ def create_mixxx_db_backup(db_path: Path) -> None:
     logger.info(f"Backup created: {backup}")
 
 
-def _get_table_column_names(db_path: Path, table_name: str) -> list[str]:
-    with sqlite3.connect(db_path) as connection:
-        rows = connection.execute(
-            "SELECT name FROM pragma_table_info(?) ORDER BY cid",
-            (table_name,),
-        ).fetchall()
-    return [row[0] for row in rows]
-
-
-def _check_db_table_and_table(
-    db_path: Path,
-    db_table_name: str,
-    table: Table[TypeRow],
-    set_cols: list[str],
-    where_cols: list[str],
-) -> None:
-
-    assert isinstance(set_cols, list)
-    assert isinstance(where_cols, list)
-
-    cols_db = _get_table_column_names(db_path, db_table_name)
-    cols_table = table.get_fields()
-    assert set(cols_db) == set(cols_table)
-    assert all(column in cols_db for column in set_cols + where_cols)
-
-
 def update_mixxx_db_with_table(
     *,
     db_path: Path,
@@ -328,28 +235,10 @@ def update_mixxx_db_with_table(
     set_cols: list[str],
     where_cols: list[str],
 ) -> None:
-    """Update a Mixxx table using a list of dictionaries."""
-
-    _check_db_table_and_table(db_path, db_table_name, table, set_cols, where_cols)
-
     if not table:
         return
     create_mixxx_db_backup(db_path)
-    sql = (
-        f"UPDATE {db_table_name}"
-        + " SET "
-        + ", ".join(f"{column} = ?" for column in set_cols)
-        + " WHERE "
-        + " AND ".join(f"{column} = ?" for column in where_cols)
-    )
-    params = [
-        [getattr(row, column) for column in set_cols]
-        + [getattr(row, column) for column in where_cols]
-        for row in table
-    ]
-
-    with sqlite3.connect(db_path) as connection:
-        connection.executemany(sql, params)
+    update_db_with_table(db_path, db_table_name, table, set_cols, where_cols)
 
 
 def delete_rows_mixxx_db_table(
@@ -359,17 +248,7 @@ def delete_rows_mixxx_db_table(
     table: Table[TypeRow],
     where_cols: list[str],
 ) -> None:
-    _check_db_table_and_table(db_path, db_table_name, table, [], where_cols)
-
     if not table:
         return
     create_mixxx_db_backup(db_path)
-    sql = (
-        f"DELETE FROM {db_table_name}"
-        + " WHERE "
-        + " AND ".join(f"{column} = ?" for column in where_cols)
-    )
-    params = [[getattr(row, column) for column in where_cols] for row in table]
-
-    with sqlite3.connect(db_path) as connection:
-        connection.executemany(sql, params)
+    delete_rows_db_table(db_path, db_table_name, table, where_cols)

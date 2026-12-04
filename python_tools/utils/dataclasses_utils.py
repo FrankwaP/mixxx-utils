@@ -1,7 +1,8 @@
 from collections import UserList
-from dataclasses import dataclass, fields
+from dataclasses import asdict, dataclass, fields
 from math import log10
-from typing import TypeVar
+from pathlib import Path
+from typing import Any, TypeVar
 
 
 @dataclass
@@ -9,6 +10,9 @@ class Row:
     @classmethod
     def get_fields(cls) -> tuple[str, ...]:
         return tuple(f.name for f in fields(cls))
+
+    def as_dict(self) -> dict[str, Any]:
+        return asdict(self)
 
     @classmethod
     def get_print_fields(cls) -> tuple[str, ...]:
@@ -87,6 +91,11 @@ class TrackLocationsRow(Row):
     fs_deleted: int
     needs_verification: int | None
     saved_indices_mixxx_location: int | None
+
+    def __post_init__(self):
+        # this is only for testing as we cannot use absolute path
+        # in the custom Mixxx db
+        self.location = Path(self.location).absolute().as_posix()
 
     @classmethod
     def get_print_fields(cls) -> tuple:

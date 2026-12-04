@@ -2,7 +2,7 @@ from .dataclasses_utils import LibraryRow
 from .proto import beats_pb2  # type: ignore
 
 
-def position_frame_to_sec(frame: int | float, samplerate: float) -> float:
+def position_frame_to_sec(frame: float, samplerate: float) -> float:
     return frame / (2 * samplerate)
 
 
@@ -15,7 +15,6 @@ def beatgrid_frame_to_sec(frame: int, samplerate: float) -> float:
 
 
 class BeatGridInfo:
-
     def __init__(self, library_row: LibraryRow):
         if library_row.beats is None or library_row.samplerate is None:
             raise TypeError("Beatgrid data and samplerate are required")
@@ -29,7 +28,7 @@ class BeatGridInfo:
 
 
 def snap_cue_frame(
-    cue_position_frame: int | float,
+    cue_position_frame: float,
     samplerate: float,
     beatgrid_start_sec: float,
     beat_interval_sec: float,
