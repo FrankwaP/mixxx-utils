@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # https://nuitka.net/user-documentation/common-issue-solutions.html#dependency-creep-in-standalone
-uv run python python -m nuitka \
+uv run python -m nuitka \
     --onefile \
     --assume-yes-for-downloads \
     --report="${1%.*}_nuitka.xml" \
