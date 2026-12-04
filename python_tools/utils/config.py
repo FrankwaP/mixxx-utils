@@ -58,6 +58,7 @@ class MixxxToRekordboxConfig(_MyBaseModel):
     beats_per_bar: int = Field(default=8, gt=0)
     index_cue_bar_start: int = Field(ge=0)
     mp3_decoder: Literal["MAD", "CoreAudio", "FFmpeg"] = "MAD"
+    custom_comment_fstring: str = "{comment}"
 
 
 class MixxxToRekordboxCompareConfig(_MyBaseModel):

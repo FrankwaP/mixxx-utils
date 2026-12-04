@@ -1,7 +1,6 @@
 import re
 import sys
 from collections.abc import Generator
-from os import environ
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -111,6 +110,12 @@ def _get_time_signature_in_comment(
     return match[0]
 
 
+def _custom_comment(trk_row: LibraryRow, f_string: str) -> str:
+    tmp_dict = trk_row.as_dict()
+    values = {k: tmp_dict.get(k, "") for k in tmp_dict}
+    return f_string.format(**values)
+
+
 def _position_frame_to_sec(frame: float, samplerate: float) -> float:
     assert isinstance(frame, (int, float)), frame
     assert isinstance(samplerate, float), samplerate
@@ -213,8 +218,8 @@ def _mixxx_track_row_to_rekbox_track_xml(
     config: MixxxToRekordboxConfig,
 ) -> ET.Element:
     location = Path(track_location.location)
-    if environ.get("PYTEST_VERSION") is not None:
-        location = location.resolve()
+    # if environ.get("PYTEST_VERSION") is not None:
+    #     location = location.resolve()
     try:
         final_location = config.rekordbox_library_folder / location.relative_to(
             config.mixxx_library_folder
@@ -257,7 +262,7 @@ def _mixxx_track_row_to_rekbox_track_xml(
         "Year": trk_row.year,
         "AverageBpm": trk_row.bpm,
         "SampleRate": trk_row.samplerate,
-        "Comment": trk_row.comment,
+        "Comment": _custom_comment(trk_row, config.custom_comment_fstring),
         "Rating": RATING_MAPING[trk_row.rating],
         "Location": quote("file://localhost/" + str(final_location)),
         "Tonality": tonality,
