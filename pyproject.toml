@@ -11,6 +11,7 @@ dependencies = [
     "tqdm",
     "pydantic",
     "toml-cli",
+    "simple-term-menu",
 ]
 
 [project.optional-dependencies]

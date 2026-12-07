@@ -6,6 +6,7 @@ from typing import Any
 from urllib.parse import quote
 from xml.etree import ElementTree as ET
 
+from simple_term_menu import TerminalMenu  # type: ignore
 from tqdm import tqdm
 from tqdm.contrib.logging import logging_redirect_tqdm
 
@@ -352,6 +353,31 @@ def _filter_only_in_playlist(
     return out_lib
 
 
+def _filter_playlists(
+    plst: Table[PlaylistRow], plst_trks: Table[PlaylistTrackRow]
+) -> tuple[Table[PlaylistRow], Table[PlaylistTrackRow]]:
+    plst_names = sorted(p.name for p in plst)
+    terminal_menu = TerminalMenu(
+        menu_entries=plst_names,
+        multi_select=True,
+        multi_select_empty_ok=True,
+        title='Select the playlists you want to export or quit ("q" key) to export all',
+    )
+    choices = terminal_menu.show()
+    print(choices)
+    if choices:
+        if isinstance(choices, int):
+            choices_ = (choices,)
+        else:
+            choices_ = choices
+        plst_names = [p for i, p in enumerate(plst_names) if i in choices_]
+        plst = Table(p for p in plst if p.name in plst_names)
+        plst_trks = filter_left_using_right(
+            left=plst_trks, right=plst, on_left=("playlist_id",), on_right=("id",)
+        )
+    return plst, plst_trks
+
+
 def main() -> None:
     mtr_config = get_mixxx_to_rekordbox_config()
     db_path = mtr_config.mixxx_db
@@ -381,6 +407,8 @@ def main() -> None:
     )
 
     if mtr_config.export_only_tracks_in_playlists:
+        if mtr_config.menu_select_playlists:
+            plst, plst_trks = _filter_playlists(plst, plst_trks)
         # we do this one first as the "_filter_only_exist" return mateched
         lib = _filter_only_in_playlist(lib, plst_trks)
 

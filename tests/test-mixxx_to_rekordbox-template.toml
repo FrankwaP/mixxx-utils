@@ -1,6 +1,7 @@
 # Keep confirmation prompts disabled during tests.
 confirm_config = false
 confirm_snaped = false
+menu_select_playlists = false
 
 mixxx_db = "tests/test-mixxxdb.sqlite"
 mixxx_to_rekordbox_xml = "__TEMP_FOLDER__/mixxx_to_rekordbox.xml"

@@ -9,6 +9,8 @@ confirm_config = true
 confirm_snaped = true
 # Log level: "debug", "info", "warning", or "error".
 logging_level = "info"
+# display a menu to select the playlists to export
+menu_select_playlists = true
 
 # mixxx database location
 mixxx_db = "/home/francois/.mixxx/mixxxdb.sqlite"

@@ -51,6 +51,7 @@ class MixxxToRekordboxConfig(_MyBaseModel):
     mixxx_to_rekordbox_xml: Annotated[Path, AfterValidator(_resolve)]
     mixxx_library_folder: Annotated[DirectoryPath, AfterValidator(_resolve)]
     rekordbox_library_folder: PureWindowsPath
+    menu_select_playlists: bool = True
     export_only_tracks_in_playlists: bool = True
     export_only_locked_tracks: bool = True
     add_crates_as_playlist: bool = True
