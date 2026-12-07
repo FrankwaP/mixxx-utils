@@ -262,7 +262,7 @@ def _mixxx_track_row_to_rekbox_track_xml(
         "Year": trk_row.year,
         "AverageBpm": trk_row.bpm,
         "SampleRate": trk_row.samplerate,
-        "Comment": _custom_comment(trk_row, config.custom_comment_fstring),
+        "Comments": _custom_comment(trk_row, config.custom_comment_fstring),
         "Rating": RATING_MAPING[trk_row.rating],
         "Location": quote("file://localhost/" + str(final_location)),
         "Tonality": tonality,

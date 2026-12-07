@@ -65,6 +65,7 @@ class XmlTrackRow(XmlRow, Row):
     colour: str | None
     marks: Table[XmlMarkRow]
     tempos: Table[XmlTempoRow]
+    comments: str | None
 
     @classmethod
     def get_print_fields(cls) -> tuple[str, ...]:
